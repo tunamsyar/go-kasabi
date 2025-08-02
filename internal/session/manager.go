@@ -8,11 +8,10 @@ import (
 	"time"
 )
 
-const redisKey = "game_state"
-
 type Manager struct {
-	store store.Store
-	state *core.GameState
+	store       store.Store
+	state       *core.GameState
+	connections map[string]*core.WSConnection
 }
 
 func getRedisKey(sessionID string) string {
@@ -20,9 +19,31 @@ func getRedisKey(sessionID string) string {
 }
 
 func NewManager(s store.Store, sessionID string) *Manager {
-	m := &Manager{store: s}
+	m := &Manager{store: s, connections: make(map[string]*core.WSConnection)}
 	m.restoreState(sessionID)
 	return m
+}
+
+func (m *Manager) broadcast(message []byte) {
+	for _, conn := range m.connections {
+		conn.Send(message)
+	}
+}
+
+func (m *Manager) removeConnection(playerID string) {
+	delete(m.connections, playerID)
+	delete(m.state.Players, playerID)
+
+	message := fmt.Sprintf("Player %s has left the session.", playerID)
+	m.broadcast([]byte(message))
+
+	data, err := json.Marshal(m.state)
+	if err != nil {
+		fmt.Println("Error marshalling game state:", err)
+		return
+	}
+	m.saveState()
+	m.broadcast(data)
 }
 
 func (m *Manager) restoreState(sessionID string) {
@@ -57,10 +78,15 @@ func (m *Manager) StartSession(playerID string, sessionID string, conn *core.WSC
 	player, ok := m.state.Players[playerID]
 	m.state.SessionID = sessionID
 
+	m.connections[playerID] = conn
+
 	if !ok {
 		player = &core.Player{ID: playerID, Name: "Player" + playerID}
 		m.state.Players[playerID] = player
 		m.saveState()
+
+		message := fmt.Sprintf("Player %s has joined the session.", playerID)
+		m.broadcast([]byte(message))
 	}
 	m.syncState(conn)
 	go m.listen(conn, playerID)
@@ -76,6 +102,7 @@ func (m *Manager) listen(conn *core.WSConnection, pid string) {
 		msg, err := conn.Receive()
 		if err != nil {
 			fmt.Println("Disconnected:", pid)
+			m.removeConnection(pid)
 			m.saveState()
 			return
 		}
