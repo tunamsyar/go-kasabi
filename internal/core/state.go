@@ -8,6 +8,7 @@ type Player struct {
 }
 
 type GameState struct {
+	SessionID string
 	Players   map[string]*Player `json:"players"`
 	UpdatedAt time.Time          `json:"updated_at"`
 }

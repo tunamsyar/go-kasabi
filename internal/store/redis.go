@@ -17,7 +17,7 @@ type RedisStore struct {
 
 func NewRedisStore() *RedisStore {
 	return &RedisStore{
-		rdb: redis.NewClient(&redis.Options{Addr: "localhost:6379"}),
+		rdb: redis.NewClient(&redis.Options{Addr: "redis:6379"}),
 	}
 }
 

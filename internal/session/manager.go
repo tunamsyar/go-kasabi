@@ -15,34 +15,48 @@ type Manager struct {
 	state *core.GameState
 }
 
-func NewManager(s store.Store) *Manager {
+func getRedisKey(sessionID string) string {
+	return fmt.Sprintf("game_state:%s", sessionID)
+}
+
+func NewManager(s store.Store, sessionID string) *Manager {
 	m := &Manager{store: s}
-	m.restoreState()
+	m.restoreState(sessionID)
 	return m
 }
 
-func (m *Manager) restoreState() {
-	data, err := m.store.Load(redisKey)
+func (m *Manager) restoreState(sessionID string) {
+	data, err := m.store.Load(getRedisKey(sessionID))
 	if err == nil {
 		var state core.GameState
 		if err := json.Unmarshal(data, &state); err == nil {
 			m.state = &state
-			fmt.Println("Restored game state from Redis")
+			fmt.Printf("Restored game state for session %s\n", sessionID)
+
 			return
 		}
 	}
 	m.state = core.NewGameState()
-	fmt.Println("Initialized new game state")
+	m.state.SessionID = sessionID
+
+	fmt.Printf("Initialized new game state for session %s\n", sessionID)
 }
 
 func (m *Manager) saveState() {
+	fmt.Printf("Save state fired: %s\n", m.state.SessionID)
 	m.state.UpdatedAt = time.Now()
 	data, _ := json.Marshal(m.state)
-	_ = m.store.Save(redisKey, data)
+	if err := m.store.Save(getRedisKey(m.state.SessionID), data); err != nil {
+		fmt.Printf("Failed to save state to Redis for %s: %v\n", m.state.SessionID, err)
+	} else {
+		fmt.Printf("State Saved for %s\n", m.state.SessionID)
+	}
 }
 
-func (m *Manager) StartSession(playerID string, conn *core.WSConnection) {
+func (m *Manager) StartSession(playerID string, sessionID string, conn *core.WSConnection) {
 	player, ok := m.state.Players[playerID]
+	m.state.SessionID = sessionID
+
 	if !ok {
 		player = &core.Player{ID: playerID, Name: "Player" + playerID}
 		m.state.Players[playerID] = player
