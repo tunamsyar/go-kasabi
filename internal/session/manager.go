@@ -75,10 +75,21 @@ func (m *Manager) saveState() {
 }
 
 func (m *Manager) StartSession(playerID string, sessionID string, conn *core.WSConnection) {
+	if _, playerExists := m.state.Players[playerID]; playerExists {
+		if _, connected := m.connections[playerID]; connected {
+			fmt.Printf("Player %s is already connected in session %s\n", playerID, sessionID)
+			_ = conn.Send([]byte("Player already connected in this session."))
+			conn.Close()
+			return
+		}
+	}
+
 	player, ok := m.state.Players[playerID]
 	m.state.SessionID = sessionID
 
 	m.connections[playerID] = conn
+
+	isNewPlayer := false
 
 	if !ok {
 		player = &core.Player{ID: playerID, Name: "Player" + playerID}
@@ -87,8 +98,20 @@ func (m *Manager) StartSession(playerID string, sessionID string, conn *core.WSC
 
 		message := fmt.Sprintf("Player %s has joined the session.", playerID)
 		m.broadcast([]byte(message))
+		isNewPlayer = true
 	}
 	m.syncState(conn)
+
+	if isNewPlayer {
+		data, err := json.Marshal(m.state)
+		if err != nil {
+			fmt.Println("error afrer sync state: ", err)
+			return
+		}
+
+		println("BROADCASTING....")
+		m.broadcast(data)
+	}
 	go m.listen(conn, playerID)
 }
 

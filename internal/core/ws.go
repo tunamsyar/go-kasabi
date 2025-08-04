@@ -18,3 +18,7 @@ func (ws *WSConnection) Receive() ([]byte, error) {
 	_, msg, err := ws.Conn.ReadMessage()
 	return msg, err
 }
+
+func (ws *WSConnection) Close() error {
+	return ws.Conn.Close()
+}
